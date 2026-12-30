@@ -29,7 +29,7 @@ CASES += [base | dict(battery=str(v), mode="y") for v in (0, 5, 19, 20, 100)]
 
 DATA = """c => { window.__c = c; simData = n => ({ timeHour: +c.hour, timeMinute: +c.minute, miscTimeSection: c.section,
   dateWeek: c.week, dateDay: +c.date.slice(0, 2), dateMonth: +c.date.slice(3), systemStatusBattery: +c.battery,
-  systemStatusCharge: c.mode == 'y' ? 1 : 0 })[n]; }"""
+  systemStatusCharge: c.mode == 'y' ? 1 : 0, weatherCurrentWeather: c.weather ?? 0 })[n]; }"""
 
 
 def native(path):
@@ -81,25 +81,53 @@ with sync_playwright() as p:
         raw = base64.b64encode((DIST / f"horizon-{name}.face").read_bytes()).decode()
         page.evaluate("async ([s, k]) => openFace(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, `x_${k}.face`)", [raw, DEVICE[name]])
         assert page.evaluate("[dev.w, dev.h]") == [screen["w"], screen["h"]]
+    def shot(page):
+        url = page.evaluate("cv.toDataURL()")
+        return np.asarray(Image.open(io.BytesIO(base64.b64decode(url.split(",")[1]))).convert("RGB")).astype(int)
+    def show(case):  # all sizes at once; the simulator polls data every 200 ms
+        for page in pages.values(): page.evaluate(DATA, case)
+        next(iter(pages.values())).wait_for_timeout(330)
+    art = {}
     for name, screen in b.SCREENS.items():
-        page = pages[name]
-        a, sky, _ = b.artwork(screen); sky, y0 = b.crop_rows(sky)
-        worst = 0
-        for c in CASES:
-            page.evaluate(DATA, c); page.wait_for_timeout(330)  # the simulator polls data every 200 ms
-            url = page.evaluate("cv.toDataURL()")
-            got = Image.open(io.BytesIO(base64.b64decode(url.split(",")[1]))).convert("RGB")
-            want = b.compose(screen, a, sky, y0, **c).convert("RGB")
-            diff = np.abs(np.asarray(got).astype(int) - np.asarray(want).astype(int)).max(2)
+        a, sky, _ = b.artwork(screen)
+        art[name] = (screen, a, *b.crop_rows(sky))
+    worst = dict.fromkeys(pages, 0)
+    for c in CASES:
+        show(c)
+        for name, page in pages.items():
+            got = shot(page)
+            diff = np.abs(got - np.asarray(b.compose(*art[name], **c).convert("RGB")).astype(int)).max(2)
             # ignore the few corner pixels of the battery fill, which the two draw differently
-            bad = int((diff > 24).sum()); worst = max(worst, bad)
+            bad = int((diff > 24).sum()); worst[name] = max(worst[name], bad)
             if bad > 12:
-                failed += 1; print("FAIL", name, c, bad); got.save(ROOT / "dist" / f"fail-{failed}.png")
+                failed += 1; print("FAIL", name, c, bad); Image.fromarray(got.astype(np.uint8)).save(ROOT / "dist" / f"fail-{failed}.png")
+    # rain: starts with the weather, moves, stops by itself, starts again on wake, ends with the weather
+    any_page = next(iter(pages.values()))
+    dry = {n: shot(p) for n, p in pages.items()}
+    def moving():
+        one = {n: shot(p) for n, p in pages.items()}; any_page.wait_for_timeout(250)
+        return {n: bool((shot(p) != one[n]).any()) for n, p in pages.items()}
+    def check(what, results, wanted):
+        global failed
+        for n, r in results.items():
+            if r != wanted: failed += 1; print("FAIL", n, what)
+    show(CASES[-1] | dict(weather=8)); check("rain falls", moving(), True)
+    white = {n: bool((shot(p)[(dry[n] == 255).all(2)] < 250).any()) for n, p in pages.items()}
+    check("rain stays behind the text", white, False)
+    any_page.wait_for_timeout(4300); check("rain stops after a few seconds", moving(), False)
+    for p_ in pages.values(): p_.evaluate("$('screenBtn').click()")
+    any_page.wait_for_timeout(100)
+    for p_ in pages.values(): p_.evaluate("$('screenBtn').click()")
+    check("rain restarts on wake", moving(), True)
+    show(CASES[-1] | dict(weather=1)); check("rain clears", {n: bool((shot(p) != dry[n]).any()) for n, p in pages.items()}, False)
+    for code, wet in ((2, 0), (3, 1), (12, 1), (13, 0), (18, 0), (19, 1), (20, 0), (25, 1), (53, 0), (99, 0), (301, 1)):
+        show(CASES[-1] | dict(weather=code)); check(f"weather code {code}", {n: bool((shot(p) != dry[n]).any()) for n, p in pages.items()}, bool(wet))
+    for name, page in pages.items():
         problems = page.evaluate("[...document.querySelectorAll('#log > *')].map(e => e.textContent)")
-        problems = [t for t in problems if "Running" not in t]
-        switch = page.evaluate("$('switchCheck').textContent")
+        problems = [t for t in problems if "Running" not in t and "pageOn" not in t]
         native(DIST / f"horizon-{name}.face").save(ROOT / "dist" / f"always-on-{name}.png")
-        print(f"{name}: {len(CASES)} states, worst mismatch {worst} px, simulator messages {problems}, {switch.strip()}")
+        print(f"{name}: {len(CASES)} states, worst mismatch {worst[name]} px, messages {problems}, {page.evaluate("$('switchCheck').textContent").strip()}")
         failed += len(problems)
+    print("rain: 16 checks per size,", "FAILED" if failed else "passed")
     browser.close()
 sys.exit(bool(failed))

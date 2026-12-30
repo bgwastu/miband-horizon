@@ -1,10 +1,18 @@
 -- Horizon: main screen. build.py replaces the LAYOUT line with sizes for each band.
--- No timers: the screen is only touched when the band reports a new value.
+-- The screen is only touched when the band reports a new value. The one timer
+-- runs for a few seconds after the screen wakes, and only while it is raining.
 local lvgl = require("lvgl")
 local dataman = require("dataman")
 local DIR = SCRIPT_PATH or "/"
 local HIDDEN = lvgl.FLAG.HIDDEN
 local LOW = 20 -- below this the battery turns red, unless charging
+local DROPS, FRAME, SECONDS = 14, 50, 4 -- rain: drops, ms per frame, how long it falls
+
+-- Xiaomi weather codes that mean rain, sleet or a storm
+local RAIN = { [301] = true }
+for _, r in ipairs { { 3, 12 }, { 19, 19 }, { 21, 25 } } do
+    for code = r[1], r[2] do RAIN[code] = true end
+end
 
 local G --@LAYOUT@
 
@@ -56,8 +64,65 @@ local function slots(n, name)
     return t
 end
 
-local st = { hour = 0, minute = 0, day = 1, month = 1, week = 0, battery = 100, charge = 0 }
+local st = { hour = 0, minute = 0, day = 1, month = 1, week = 0, battery = 100, charge = 0, weather = 99 }
 local sky = image("bg0")
+
+-- rain sits between the sky and the text
+local shade = root:Object {
+    x = 0, y = G.y.sky, w = G.w, h = G.y.battery - G.y.sky, radius = 0,
+    bg_color = 0x040812, bg_opa = lvgl.OPA(30), border_width = 0, pad_all = 0,
+}
+shade:clear_flag(lvgl.FLAG.CLICKABLE)
+shade:clear_flag(lvgl.FLAG.SCROLLABLE)
+shade:add_flag(lvgl.FLAG.EVENT_BUBBLE)
+shade:add_flag(HIDDEN)
+local drops = {}
+for k = 1, DROPS do
+    local near = k % 2
+    drops[k] = { i = image("rain" .. near), near = near, y = math.random(G.y.sky, G.horizon - G.drop),
+        x = math.random(0, G.w), v = G.drop * (near == 1 and 11 or 7) // 10 }
+    hide(drops[k].i)
+end
+
+local function ground(x) -- height of the curved horizon at x
+    local d = x - G.w // 2
+    return G.horizon + d * d // (2 * G.radius)
+end
+
+local function fall()
+    for _, d in ipairs(drops) do
+        d.y, d.x = d.y + d.v, d.x - d.v // 8
+        if d.y + G.drop > ground(d.x) then
+            d.x, d.y = math.random(0, G.w + G.w // 8), G.y.sky - math.random(0, G.drop * 2)
+        end
+        put(d.i, "rain" .. d.near, d.x, d.y)
+    end
+end
+
+local ticks, timer = 0, nil
+timer = lvgl.Timer { period = FRAME, paused = true, cb = function()
+    ticks = ticks + 1
+    fall()
+    if ticks * FRAME >= SECONDS * 1000 then timer:pause() end -- drops stay on screen, still
+end }
+timer:pause()
+
+local function draw_rain()
+    if RAIN[st.weather] then
+        shade:clear_flag(HIDDEN)
+        ticks = 0
+        fall()
+        timer:resume()
+    else
+        timer:pause()
+        shade:add_flag(HIDDEN)
+        for _, d in ipairs(drops) do hide(d.i) end
+    end
+end
+
+pageOnPause = function() timer:pause() end
+pageOnResume = function() draw_rain() end
+
 local hours, minutes = slots(2, "h0"), slots(2, "m0")
 local date, batt = slots(6, "d0"), slots(5, "n0")
 local fill = root:Object {
@@ -129,3 +194,4 @@ bind("dateDay", "day", 1, 31, draw_date)
 bind("dateMonth", "month", 1, 12, draw_date)
 bind("systemStatusBattery", "battery", 0, 100, draw_battery)
 bind("systemStatusCharge", "charge", 0, 255, draw_battery)
+bind("weatherCurrentWeather", "weather", 0, 999, draw_rain)

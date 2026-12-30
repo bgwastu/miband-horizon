@@ -7,7 +7,7 @@
 Draws every image, fills in the layout and writes dist/*.face.
 Each file holds two screens: a Lua one (main.lua) and a native always-on one.
 """
-import io, struct, sys
+import functools, io, struct
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -46,12 +46,16 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def planet_radius(s):
+    return max(1.6 * s["w"], 0.8 * s["h"])
+
+
 def background(i, s):
     near, high, tall, sun, sun_size, ground, rim = SKIES[i]
     w, h, top = s["w"], s["h"], s["horizon"]
     y, x = np.mgrid[0:h, 0:w].astype(float)
     x -= (w - 1) / 2
-    radius = max(1.6 * w, 0.8 * h)
+    radius = planet_radius(s)
     up = radius - np.hypot(x, y - top - radius)  # < 0 above the horizon
     alt = np.maximum(-up, 0) / h
     v = lambda c: np.array(c, float)
@@ -71,6 +75,7 @@ def background(i, s):
     return Image.fromarray(np.clip(img * fade[..., None], 0, 255).astype(np.uint8))
 
 
+@functools.lru_cache
 def font_for(caps):
     size = lambda z: ImageFont.truetype(FONT, z / 4)
     def height(f):
@@ -112,6 +117,22 @@ def icon(kind, caps, color):
     return out
 
 
+def raindrop(near, s):
+    """A thin slanted streak that fades out towards the top."""
+    k, h = 8, drop_height(s)
+    w = max(4, h // 5)
+    cell = Image.new("L", (w * k, h * k))
+    ImageDraw.Draw(cell).line((w * k - 1.5 * k, k, 1.5 * k, h * k - k), fill=255, width=round((1.5 if near else 1) * k * s["small"] / 19))
+    a = np.asarray(cell.resize((w, h), Image.LANCZOS)) * np.linspace(.15, 1, h)[:, None] * (.62 if near else .4)
+    out = Image.new("RGBA", (w, h), "#bed7ff")
+    out.putalpha(Image.fromarray(a.astype(np.uint8)))
+    return out
+
+
+def drop_height(s):
+    return round(s["small"] * 1.05)
+
+
 def grey(v):
     return "#" + f"{v:02x}" * 3
 
@@ -128,6 +149,7 @@ def artwork(s):
         a |= {f"{c}{i}": g for i, g in enumerate(digits(small, color))}
         a[c + "p"] = text("%", small, color)
         a[c + "i"] = icon("bolt" if c == "y" else "battery", small, color)
+    a |= {f"rain{near}": raindrop(near, s) for near in (0, 1)}
     sky = [background(i, s) for i in range(9)]
     aod = dict(time=digits(big, grey(128)), date=digits(small, grey(97)), slash=text("/", small, grey(97)),
                week=[text(t, small, grey(97)) for t in WEEK])
@@ -146,6 +168,7 @@ def layout(s, a, sky_y):
     inner = round(21.9 * u)
     return dict(
         w=s["w"], h=s["h"], gap=round(9 * u), igap=round(7 * u),
+        horizon=s["horizon"], radius=round(planet_radius(s)), drop=drop_height(s),
         y=dict(sky=sky_y, **{k: s[k] - 1 for k in ("hour", "minute", "date", "battery")}),
         fill=dict(x=round(4 * u), y=1 + round(4 * u), w=inner, h=s["small"] - 2 * round(4 * u), r=round(1.5 * u)),
         color={c: "0x" + v[1:].upper() for c, v in COLOR.items()},

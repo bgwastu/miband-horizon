@@ -2,13 +2,15 @@
 
 A minimalist watch face for Xiaomi Smart Bands. The sky above the horizon changes through the day.
 
-![Horizon: morning, sunset, low battery, charging, always-on](docs/preview.png)
+![A day passing on Horizon, and the same face in the rain](docs/horizon.gif)
 
 - Weekday and date (`WED 30/12`)
 - Nine skies, from night to sunrise, day and sunset
 - Battery always visible: **red** below 20%, **yellow** with a bolt while charging
+- Rain falls behind the time when it's raining. It moves for 4 seconds each time the screen wakes, then stops to save battery
 - Simple, dim always-on screen
-- No timers or animations, so it only redraws when something changes
+
+![Morning, sunset, low battery, charging and always-on](docs/preview.png)
 
 ## Install
 
@@ -16,9 +18,9 @@ A minimalist watch face for Xiaomi Smart Bands. The sky above the horizon change
 
 | Band | File |
 |---|---|
-| Smart Band 10, 11 | [horizon-band10-band11.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.1.0/horizon-band10-band11.face) |
-| Smart Band 9 | [horizon-band9.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.1.0/horizon-band9.face) |
-| Smart Band 8 Pro, 9 Pro, 10 Pro | [horizon-band8pro-9pro-10pro.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.1.0/horizon-band8pro-9pro-10pro.face) |
+| Smart Band 10, 11 | [horizon-band10-band11.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.2.0/horizon-band10-band11.face) |
+| Smart Band 9 | [horizon-band9.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.2.0/horizon-band9.face) |
+| Smart Band 8 Pro, 9 Pro, 10 Pro | [horizon-band8pro-9pro-10pro.face](https://github.com/bgwastu/miband-horizon/releases/download/v0.2.0/horizon-band8pro-9pro-10pro.face) |
 
 **2. Send it to the band (Android)**
 
@@ -28,9 +30,9 @@ Xiaomi's Mi Fitness app can't install custom faces, so you need [Notify for Xiao
 2. In Notify, open the watch face section, choose the downloaded file and install it. If Notify doesn't accept `.face`, rename the file to end in `.bin`.
 3. Turn the *Nearby devices* permission back **on** for Mi Fitness and **off** for Notify.
 
-You only do this once. The face stays on the band. If you already use [Gadgetbridge](https://gadgetbridge.org), open the file with it instead.
+You only do this once. The face stays on the band. The rain uses the weather from Mi Fitness, so keep weather updates on. If you already use [Gadgetbridge](https://gadgetbridge.org), open the file with it instead.
 
-> **Status: early version.** All three files pass the simulator tests, but they have **not been tested on a real band yet**. Faulty watch faces can make a band restart or freeze. If that happens, switch to another face and delete this one. Please [open an issue](https://github.com/bgwastu/miband-horizon/issues) to say whether it works on yours.
+> **Status: early version.** All three files pass the simulator tests, but no one has confirmed them on a real band yet. Faulty watch faces can make a band restart or freeze. If that happens, switch to another face and delete this one. Please [open an issue](https://github.com/bgwastu/miband-horizon/issues) to say whether it works on yours.
 
 **Not supported:** Smart Band 8 and older, and the Active models. They can't run scripted watch faces.
 
@@ -43,7 +45,7 @@ uv run build.py        # writes dist/*.face
 uv run tests/sheet.py  # redraws the pictures in docs/
 ```
 
-To run the simulator tests, see the top of `tests/simulate.py`.
+The simulator tests and the GIF recorder are in `tests/`. Each file says how to run it at the top.
 
 ## Credits
 
