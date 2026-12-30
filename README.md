@@ -32,7 +32,7 @@ Xiaomi's Mi Fitness app can't install custom faces, so you need [Notify for Xiao
 
 You only do this once. The face stays on the band. The rain uses the weather from Mi Fitness, so keep weather updates on. If you already use [Gadgetbridge](https://gadgetbridge.org), open the file with it instead.
 
-> **Status: early version.** All three files pass the simulator tests, but no one has confirmed them on a real band yet. Faulty watch faces can make a band restart or freeze. If that happens, switch to another face and delete this one. Please [open an issue](https://github.com/bgwastu/miband-horizon/issues) to say whether it works on yours.
+> **Status: early version.** All three files pass the simulator tests. On a real band, the same code has only been checked on a Smart Band 10, with different artwork and before rain was added. Rain and the other bands still need confirming. Faulty watch faces can make a band restart or freeze. If that happens, switch to another face and delete this one. Please [open an issue](https://github.com/bgwastu/miband-horizon/issues) to say whether it works on yours.
 
 **Not supported:** Smart Band 8 and older, and the Active models. They can't run scripted watch faces.
 
